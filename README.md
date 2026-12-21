@@ -1,31 +1,30 @@
-# 🎬 MovieZ - Votre Plateforme Personnelle de Films & Séries
+# MovieZ
 
-Application web moderne, rapide et autonome pour visionner des films et des séries en streaming sans pub intrusive, avec suivi de progression, liste d'envies, notifications et diffusion TV.
+Application web de découverte de films et séries, en HTML, CSS et JavaScript sans compilation.
 
----
+## Démarrage local
 
-## 🌟 Nouvelles fonctionnalités installées
+Depuis le dossier du projet, lancez un serveur HTTP
 
-1. **🕒 Reprendre la lecture (Historique intelligent)** :
-   - Sauvegarde automatique dès qu'un film ou épisode est lancé.
-   - Pour les séries, mémorise exactement la **dernière saison et le dernier épisode regardé** (ex. `S2 E4`) avec reprise directe.
-   - Possibilité de marquer un titre comme « Vu » ou de le supprimer de l'historique en un clic.
-   - Onglet dédié **Reprendre** avec compteur dynamique.
+```bash
+python3 -m http.server 3000
+```
 
-2. **⭐ Ma Liste (Wishlist) & Alertes de sorties** :
-   - Bouton étoile `★` sur chaque affiche ou dans le lecteur pour ajouter/retirer des titres.
-   - Onglet dédié **Ma Liste**.
-   - Cloche de notification 🔔 prévenant automatiquement dès qu'un film ou une série de votre liste atteint sa date de sortie officielle.
-   - Support des notifications de bureau du navigateur.
+Ouvrez ensuite http://localhost:3000. Une connexion Internet est nécessaire pour le catalogue TMDB et les lecteurs intégrés.
 
-3. **🛡️ Protection Anti Pop-ups & Pubs** :
-   - Le lecteur utilise un bac à sable sécurisé HTML5 (`sandbox`) interdisant physiquement aux lecteurs hébergés d'ouvrir de nouveaux onglets publicitaires.
+La configuration TMDB est chargée depuis `config.js`. La clé peut aussi être renseignée dans les paramètres de l’application. Les listes et l’historique sont enregistrés dans le navigateur.
 
-4. **📺 Cast TV & Réseau Local** :
-   - **Smart TV / Box Android / Téléphone** : accessible sur n'importe quel appareil connecté au même Wi-Fi via l'adresse locale : `http://192.168.1.8:3000`.
-   - **Google Cast / Chromecast** : clic-droit > « Caster... » depuis Google Chrome ou Brave.
-   - Fenêtre d'aide et de copie d'URL accessible via l'icône TV dans la barre du haut.
+## Navigation
 
-5. **⚡ Démarrage automatique au démarrage du PC & Raccourci Bureau** :
-   - Service d'arrière-plan Linux (`moviez.service`) activé via `systemd` : le serveur démarre tout seul dès l'allumage de votre ordinateur, sans terminal !
-   - Raccourci **MovieZ** disponible sur votre **Bureau** (`~/Bureau/MovieZ.desktop`) et dans votre menu d'applications.
+- La barre supérieure donne accès aux films, séries, filtres, liste et historique.
+- La recherche affiche les résultats TMDB au fil de la saisie.
+- Les flèches directionnelles permettent de déplacer le focus entre les éléments interactifs. Entrée active l’élément sélectionné.
+- Les fiches permettent de choisir une saison et un épisode pour les séries.
+
+## Lecture
+
+Les commandes de lecture appartiennent au lecteur intégré du fournisseur sélectionné. Leur disponibilité dépend de ce fournisseur. Une intégration externe ne communique pas nécessairement le temps de lecture à MovieZ. L’historique mémorise donc le titre et l’épisode ouverts, et permet de marquer un titre comme vu.
+
+## Vérifications
+
+La syntaxe JavaScript peut être vérifiée avec `node --check app.js`. Les parcours accueil, recherche, fiche, liste et sélection d’épisodes ont été vérifiés dans Chromium. Le catalogue et la recherche ont également été testés avec TMDB.

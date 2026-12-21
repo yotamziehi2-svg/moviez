@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * ZETFLIX — APPLICATION CLIENT COMPLÈTE (DARK CINEMA PREMIUM)
+ * MovieZ — APPLICATION CLIENT COMPLÈTE (DARK CINEMA PREMIUM)
  * Architecture SPA : Sidebar persistante, 9 Vues, Carrousels, Recherche avancée,
  * Fiche détaillée avec saisons/épisodes, Lecteur plein écran multi-serveurs
  * (Vidzy, VidSrc, EmbedSu, SuperEmbed), Profil avec statistiques, Sauvegardes JSON.
@@ -101,7 +101,6 @@
   let catalogType = 'movie'; // 'movie' ou 'tv'
   let heroSlides = [];
   let currentHeroIdx = 0;
-  let heroRotationTimer = null;
 
   // État lecteur vidéo
   let activeMedia = null;
@@ -109,11 +108,7 @@
   let currentEpisode = 1;
   let currentServer = settings.preferredServer || 'vidzy';
   let currentLang = '';
-  let playerCurrentSeconds = 1458; // 24m 18s (comme dans la maquette)
-  let playerTotalSeconds = 8895;   // 2h 28m 15s
-  let isPlaying = true;
-  let isMuted = false;
-  let playerTicker = null;
+
 
   // État recherche avancée
   let searchDebounceTimer = null;
@@ -169,7 +164,7 @@
   // =========================================================================
   // 4. ROUTEUR SPA (SWITCHVIEW) & GESTION DE L'INTERFACE
   // =========================================================================
-  function switchView(viewName) {
+  function switchView(viewName, { focusSearch = true } = {}) {
     currentView = viewName;
 
     // Fermer les menus déroulants ouverts
@@ -208,12 +203,14 @@
         loadHomeData();
         break;
       case 'movies':
+        document.getElementById('catalogSortSelect').style.display = '';
         catalogType = 'movie';
         document.getElementById('catalogViewTitle').textContent = 'Films & Blockbusters';
         document.getElementById('catalogViewSubtitle').textContent = 'Explorez tous les chefs-d\'œuvre cinématographiques en haute définition.';
         loadCatalogData();
         break;
       case 'series':
+        document.getElementById('catalogSortSelect').style.display = '';
         catalogType = 'tv';
         document.getElementById('catalogViewTitle').textContent = 'Séries Télévisées';
         document.getElementById('catalogViewSubtitle').textContent = 'Découvrez les saisons complètes et les nouvelles séries événement.';
@@ -223,7 +220,7 @@
         loadExploreData();
         break;
       case 'search':
-        document.getElementById('dedicatedSearchInput').focus();
+        if (focusSearch) document.getElementById('dedicatedSearchInput').focus();
         if (!document.getElementById('dedicatedSearchInput').value.trim()) {
           loadSearchDiscovery();
         }
@@ -253,73 +250,73 @@
   // =========================================================================
   const HOME_ROWS_CONFIG = [
     { title: 'Recommandations pour toi', endpoint: '/movie/top_rated', isTop10: false, filterType: 'movie' },
-    { title: '🔥 Tendances du moment', endpoint: '/trending/all/day', isTop10: false },
-    { title: '🎬 Sorties cinéma récentes', endpoint: '/movie/now_playing', isTop10: false, filterType: 'movie' },
+    { title: 'Tendances du moment', endpoint: '/trending/all/day', isTop10: false },
+    { title: 'Sorties cinéma récentes', endpoint: '/movie/now_playing', isTop10: false, filterType: 'movie' },
     { title: 'Top 10 des programmes en France', endpoint: '/trending/all/week', isTop10: true },
-    { title: '📺 Séries télévisées populaires', endpoint: '/tv/popular', isTop10: false, filterType: 'tv' },
-    { title: '👽 Science-Fiction & Fantastique', endpoint: '/discover/movie', params: { with_genres: 878 } },
-    { title: '💥 Action & Thrillers explosifs', endpoint: '/discover/movie', params: { with_genres: '28,53' } },
-    { title: '😂 Comédies pour se détendre', endpoint: '/discover/movie', params: { with_genres: 35 } },
-    { title: '🇫🇷 Productions françaises', endpoint: '/discover/movie', params: { with_original_language: 'fr' } },
+    { title: 'Séries populaires', endpoint: '/tv/popular', isTop10: false, filterType: 'tv' },
+    { title: 'Science-fiction', endpoint: '/discover/movie', params: { with_genres: 878 } },
+    { title: 'Action et thrillers', endpoint: '/discover/movie', params: { with_genres: '28,53' } },
+    { title: 'Comédies', endpoint: '/discover/movie', params: { with_genres: 35 } },
+    { title: 'Productions françaises', endpoint: '/discover/movie', params: { with_original_language: 'fr' } },
   ];
 
   let homeDataLoaded = false;
+  let homeLoading = false;
   async function loadHomeData() {
-    if (homeDataLoaded) return;
+    if (homeDataLoaded || homeLoading) return;
+    homeLoading = true;
+    const container = document.getElementById('homeRowsContainer');
+    container.innerHTML = '<p class="catalog-status" role="status">Chargement du catalogue…</p>';
     try {
-      // 1. Charger les données du Hero Spotlight
-      const trendingData = await fetchTMDB('/trending/all/day');
-      heroSlides = (trendingData.results || []).filter(item => item.backdrop_path && item.overview).slice(0, 5);
-      
-      if (heroSlides.length > 0) {
-        setupHeroBanner(heroSlides);
+      const [trending, ...rows] = await Promise.allSettled([
+        fetchTMDB('/trending/all/day'),
+        ...HOME_ROWS_CONFIG.map(row => fetchTMDB(row.endpoint, row.params || {})),
+      ]);
+      if (trending.status === 'fulfilled') {
+        heroSlides = (trending.value.results || []).filter(item =>
+          (item.media_type === 'movie' || item.media_type === 'tv') && item.backdrop_path && item.overview).slice(0, 5);
+        if (heroSlides.length) setupHeroBanner(heroSlides);
       }
-
-      // 2. Charger les rangées horizontales
-      const container = document.getElementById('homeRowsContainer');
       container.innerHTML = '';
-
-      for (const rowConfig of HOME_ROWS_CONFIG) {
-        const rowData = await fetchTMDB(rowConfig.endpoint, rowConfig.params || {});
-        let items = (rowData.results || []).filter(i => i.poster_path);
-        if (rowConfig.filterType) {
-          items = items.map(i => ({ ...i, media_type: rowConfig.filterType }));
-        }
-        if (rowConfig.isTop10) {
-          items = items.slice(0, 10);
-        }
-
-        if (items.length > 0) {
-          const rowElem = renderCarouselRow(rowConfig.title, items, rowConfig.isTop10);
-          container.appendChild(rowElem);
-        }
+      rows.forEach((result, index) => {
+        if (result.status !== 'fulfilled') return;
+        const config = HOME_ROWS_CONFIG[index];
+        let items = (result.value.results || []).filter(i => i.poster_path && i.media_type !== 'person');
+        if (config.filterType) items = items.map(i => ({ ...i, media_type: config.filterType }));
+        if (config.isTop10) items = items.slice(0, 10);
+        if (items.length) container.appendChild(renderCarouselRow(config.title, items, config.isTop10, config));
+      });
+      homeDataLoaded = rows.every(result => result.status === 'fulfilled') && trending.status === 'fulfilled';
+      if (!homeDataLoaded) {
+        const status = document.createElement('div');
+        status.className = 'catalog-status';
+        status.setAttribute('role', 'status');
+        status.textContent = 'Une partie du catalogue est indisponible. ';
+        const retry = document.createElement('button');
+        retry.className = 'btn btn-glass-secondary';
+        retry.textContent = 'Réessayer';
+        retry.onclick = () => loadHomeData();
+        status.appendChild(retry);
+        container.appendChild(status);
+        if (!heroSlides.length) document.getElementById('heroTitle').textContent = 'Catalogue indisponible';
       }
-
-      homeDataLoaded = true;
-    } catch (err) {
-      console.error('Erreur chargement accueil:', err);
+    } finally {
+      homeLoading = false;
     }
   }
 
   function setupHeroBanner(slides) {
     const dotsContainer = document.getElementById('heroDots');
     dotsContainer.innerHTML = '';
-
     slides.forEach((_, idx) => {
-      const dot = document.createElement('div');
-      dot.className = `hero-dot ${idx === 0 ? 'active' : ''}`;
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'hero-dot';
+      dot.setAttribute('aria-label', 'Sélection ' + (idx + 1));
       dot.onclick = () => showHeroSlide(idx);
       dotsContainer.appendChild(dot);
     });
-
     showHeroSlide(0);
-
-    // Rotation automatique toutes les 8 secondes
-    if (heroRotationTimer) clearInterval(heroRotationTimer);
-    heroRotationTimer = setInterval(() => {
-      currentHeroIdx = (currentHeroIdx + 1) % heroSlides.length;
-      showHeroSlide(currentHeroIdx);
-    }, 8500);
   }
 
   function showHeroSlide(index) {
@@ -329,16 +326,17 @@
 
     const isMov = isMovie(item);
     const title = item.title || item.name || '';
-    const year = (item.release_date || item.first_air_date || '2024').slice(0, 4);
+    const year = (item.release_date || item.first_air_date || '').slice(0, 4) || 'Année inconnue';
     const rating = item.vote_average ? item.vote_average.toFixed(1) : '8.0';
     const backdropUrl = item.backdrop_path ? `${TMDB_IMG_BACKDROP}${item.backdrop_path}` : FALLBACK_BACKDROP;
 
     document.getElementById('heroBackdrop').style.backgroundImage = `url('${backdropUrl}')`;
     document.getElementById('heroTitle').textContent = title;
     document.getElementById('heroYear').textContent = year;
-    document.getElementById('heroGenre').textContent = isMov ? 'Film Cinéma' : 'Série TV';
+    document.getElementById('heroGenre').textContent = isMov ? 'Film' : 'Série';
+    document.querySelector('.hero-tag-spotlight').lastChild.textContent = isMov ? ' Film à la une' : ' Série à la une';
     document.getElementById('heroRating').textContent = `★ ${rating}`;
-    document.getElementById('heroSynopsis').textContent = item.overview || 'Regardez dès maintenant sur ZETFLIX.';
+    document.getElementById('heroSynopsis').textContent = item.overview || 'Regardez dès maintenant sur MovieZ.';
 
     // État du bouton Wishlist
     const inWishlist = wishlist.some(w => w.id === item.id);
@@ -353,11 +351,12 @@
 
     // Actualiser les dots
     document.querySelectorAll('#heroDots .hero-dot').forEach((dot, idx) => {
+      dot.setAttribute('aria-pressed', String(idx === index));
       dot.classList.toggle('active', idx === index);
     });
   }
 
-  function renderCarouselRow(title, items, isTop10 = false) {
+  function renderCarouselRow(title, items, isTop10 = false, config = null) {
     const row = document.createElement('div');
     row.className = 'catalog-row';
 
@@ -365,9 +364,9 @@
     header.className = 'catalog-row-header';
     header.innerHTML = `
       <h3 class="row-heading-text">${title}</h3>
-      <span class="row-view-all-link">Voir tout →</span>
+      <button type="button" class="row-view-all-link">Voir tout →</button>
     `;
-    header.querySelector('.row-view-all-link').onclick = () => switchView('explore');
+    header.querySelector('.row-view-all-link').onclick = () => config ? openCollection(config) : switchView('explore');
     row.appendChild(header);
 
     const slider = document.createElement('div');
@@ -398,6 +397,33 @@
     return row;
   }
 
+  async function openCollection(config) {
+    currentView = 'collection';
+    closeAllDropdowns();
+    document.querySelectorAll('.sidebar-nav .nav-item, .mobile-bottom-bar .mob-tab-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.view-screen').forEach(section => section.classList.remove('active'));
+    document.getElementById('view-catalog').classList.add('active');
+    document.getElementById('catalogViewTitle').textContent = config.title;
+    document.getElementById('catalogViewSubtitle').textContent = 'Sélection du catalogue';
+    document.getElementById('catalogSortSelect').style.display = 'none';
+    const grid = document.getElementById('catalogGrid');
+    const loader = document.getElementById('catalogLoader');
+    grid.innerHTML = '';
+    loader.style.display = 'flex';
+    window.scrollTo({ top: 0 });
+    try {
+      const data = await fetchTMDB(config.endpoint, config.params || {});
+      if (currentView !== 'collection') return;
+      (data.results || []).filter(i => i.media_type !== 'person').forEach(item => {
+        grid.appendChild(createMediaCard({ ...item, ...(config.filterType ? { media_type: config.filterType } : {}) }));
+      });
+    } catch (error) {
+      if (currentView === 'collection') grid.textContent = 'Cette sélection est momentanément indisponible.';
+    } finally {
+      if (currentView === 'collection') loader.style.display = 'none';
+    }
+  }
+
   // =========================================================================
   // 6. GÉNÉRATEUR DE CARTES DE MÉDIAS (MEDIA CARD)
   // =========================================================================
@@ -418,6 +444,14 @@
 
     const card = document.createElement('div');
     card.className = 'media-card';
+    card.tabIndex = 0;
+    card.setAttribute('aria-label', 'Détails : ' + title);
+    card.addEventListener('keydown', (event) => {
+      if (event.target === card && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        openDetailsModal({ ...item, media_type: mediaType });
+      }
+    });
     if (topRank) {
       card.classList.add('is-top-ranked');
       card.dataset.rank = topRank;
@@ -439,7 +473,7 @@
 
         ${showProgress ? `
           <div class="card-progress-bar">
-            <div class="card-progress-fill" style="width: ${progressPercent || 35}%;"></div>
+            <div class="card-progress-fill" style="width: ${progressPercent}%;"></div>
           </div>
         ` : ''}
       </div>
@@ -570,7 +604,9 @@
   // =========================================================================
   // 9. VUE RECHERCHE AVANCÉE (LIVE RECHERCHE AVEC FILTRES PILLS)
   // =========================================================================
+  let searchRequestId = 0;
   async function loadSearchDiscovery() {
+    const requestId = ++searchRequestId;
     const grid = document.getElementById('searchResultsGrid');
     const meta = document.getElementById('searchResultsMeta');
     const empty = document.getElementById('searchEmptyState');
@@ -581,12 +617,14 @@
 
     try {
       const data = await fetchTMDB('/trending/all/day');
-      const items = (data.results || []).filter(i => i.poster_path).slice(0, 18);
+      if (requestId !== searchRequestId) return;
+      const items = (data.results || []).filter(i => i.media_type === 'movie' || i.media_type === 'tv').slice(0, 18);
       items.forEach(item => grid.appendChild(createMediaCard(item)));
     } catch (e) {}
   }
 
   async function performDedicatedSearch(query) {
+    const requestId = ++searchRequestId;
     const grid = document.getElementById('searchResultsGrid');
     const meta = document.getElementById('searchResultsMeta');
     const empty = document.getElementById('searchEmptyState');
@@ -608,7 +646,9 @@
       else if (activeSearchCategory === 'tv') endpoint = '/search/tv';
 
       const data = await fetchTMDB(endpoint, { query });
-      let results = (data.results || []).filter(i => i.poster_path && (i.title || i.name));
+      if (requestId !== searchRequestId) return;
+      let results = (data.results || []).filter(i =>
+        (!i.media_type || i.media_type === 'movie' || i.media_type === 'tv') && (i.title || i.name));
 
       // Filtrer par genre si sélectionné
       if (typeof activeSearchCategory === 'number') {
@@ -623,7 +663,8 @@
         empty.style.display = 'flex';
       }
     } catch (err) {
-      countLabel.textContent = 'Erreur lors de la recherche.';
+      if (requestId !== searchRequestId) return;
+      countLabel.textContent = 'Recherche indisponible. Vérifiez votre connexion et réessayez.';
     }
   }
 
@@ -669,7 +710,7 @@
     }
   }
 
-  function saveHistory(item, season = 1, episode = 1, progress = 25) {
+  function saveHistory(item, season = 1, episode = 1, progress = 0) {
     const isMov = isMovie(item);
     const existingIdx = historyList.findIndex(h => h.id === item.id);
 
@@ -708,7 +749,7 @@
       historyList.forEach(item => {
         grid.appendChild(createMediaCard(item, {
           showProgress: true,
-          progressPercent: item.progress || 35,
+          progressPercent: item.progress || 0,
         }));
       });
     }
@@ -751,13 +792,20 @@
   // 11. FICHE DÉTAILLÉE D'UN FILM / SÉRIE (DETAILS MODAL)
   // =========================================================================
   let currentModalMedia = null;
+  let detailsRequestId = 0;
   let modalSelectedSeason = 1;
   let modalSelectedEpisode = 1;
   let playerSeasonsList = [];
   let playerEpisodesList = [];
 
   async function openDetailsModal(item) {
+    const requestId = ++detailsRequestId;
     currentModalMedia = item;
+    document.getElementById('detailsModal').classList.add('active');
+    document.querySelector('.details-modal-box').scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+    document.getElementById('modalSeriesEpisodesBlock').style.display = 'none';
+    document.getElementById('modalSimilarTrack').innerHTML = '';
     let isMov = isMovie(item);
     const id = item.id;
 
@@ -774,6 +822,8 @@
 
     document.getElementById('modalBackdropImg').src = backdropUrl;
     document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalTypeBadge').textContent = isMov ? 'FILM' : 'SÉRIE';
+    document.getElementById('modalRuntime').textContent = '';
     document.getElementById('modalRating').textContent = `★ ${rating}`;
     document.getElementById('modalYear').textContent = year;
     document.getElementById('modalOverview').textContent = item.overview || 'Synopsis détaillé indisponible.';
@@ -788,53 +838,35 @@
       document.getElementById('modalWishlistText').textContent = nowIn ? 'Dans ma liste' : 'Ajouter à ma liste';
     };
 
+    document.getElementById('modalPlayBtn').onclick = () => {
+      const media = currentModalMedia;
+      const season = modalSelectedSeason;
+      const episode = modalSelectedEpisode;
+      if (!media) return;
+      closeDetailsModal();
+      openPlayer(media, season, episode);
+    };
+
     // Vérification approfondie auprès de TMDB pour certifier Film ou Série
     const episodesBlock = document.getElementById('modalSeriesEpisodesBlock');
     let deepDetails = null;
 
     try {
-      if (!isMov) {
-        deepDetails = await fetchTMDB(`/tv/${id}`);
-        isMov = false;
-        currentModalMedia.media_type = 'tv';
-      } else {
-        try {
-          deepDetails = await fetchTMDB(`/movie/${id}`);
-          isMov = true;
-          currentModalMedia.media_type = 'movie';
-        } catch (errMovie) {
-          // Si 404 sur movie, c'est très probablement une série
-          deepDetails = await fetchTMDB(`/tv/${id}`);
-          if (deepDetails && (deepDetails.seasons || deepDetails.number_of_seasons || deepDetails.name)) {
-            isMov = false;
-            currentModalMedia.media_type = 'tv';
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('Erreur vérification TMDB:', e);
+      deepDetails = await fetchTMDB(`/${isMov ? 'movie' : 'tv'}/${id}`);
+    } catch (error) {
+      console.warn('Détails TMDB indisponibles :', error);
     }
 
+    if (requestId !== detailsRequestId) return;
     document.getElementById('modalTypeBadge').textContent = isMov ? 'FILM' : 'SÉRIE';
+    document.getElementById('modalGenres').textContent = 'Non renseignés';
     document.getElementById('modalRuntime').textContent = isMov
-      ? (deepDetails && deepDetails.runtime ? `${Math.floor(deepDetails.runtime / 60)}h ${deepDetails.runtime % 60}min` : '2h 15min')
+      ? (deepDetails && deepDetails.runtime ? `${Math.floor(deepDetails.runtime / 60)}h ${deepDetails.runtime % 60}min` : 'Durée inconnue')
       : (deepDetails && deepDetails.number_of_seasons ? `${deepDetails.number_of_seasons} saison${deepDetails.number_of_seasons > 1 ? 's' : ''}` : 'Saisons complètes');
 
     if (deepDetails && deepDetails.genres && deepDetails.genres.length > 0) {
       document.getElementById('modalGenres').textContent = deepDetails.genres.map(g => g.name).join(', ');
     }
-
-    // Bouton principal "Regarder maintenant"
-    document.getElementById('modalPlayBtn').onclick = () => {
-      closeDetailsModal();
-      if (!isMov) {
-        const s = parseInt(document.getElementById('modalSeasonSelect').value || modalSelectedSeason || 1, 10);
-        const ep = parseInt(document.getElementById('modalEpisodeSelect').value || modalSelectedEpisode || 1, 10);
-        openPlayer(currentModalMedia, s, ep);
-      } else {
-        openPlayer(currentModalMedia);
-      }
-    };
 
     // Gestion des saisons et épisodes
     if (!isMov) {
@@ -845,7 +877,8 @@
     }
 
     // Charger les titres similaires
-    loadModalSimilar(id, isMov);
+    if (requestId !== detailsRequestId) return;
+    loadModalSimilar(id, isMov, requestId);
 
     // Afficher la modale
     document.getElementById('detailsModal').classList.add('active');
@@ -853,15 +886,17 @@
   }
 
   function closeDetailsModal() {
+    ++detailsRequestId;
     document.getElementById('detailsModal').classList.remove('active');
     document.body.style.overflow = '';
     currentModalMedia = null;
   }
 
-  async function loadModalSimilar(id, isMov) {
+  async function loadModalSimilar(id, isMov, requestId) {
     try {
       const type = isMov ? 'movie' : 'tv';
       const simData = await fetchTMDB(`/${type}/${id}/similar`);
+      if (requestId !== detailsRequestId) return;
       const simTrack = document.getElementById('modalSimilarTrack');
       simTrack.innerHTML = '';
       (simData.results || []).filter(i => i.poster_path).slice(0, 8).forEach(simItem => {
@@ -924,6 +959,7 @@
 
     try {
       const seasonData = await fetchTMDB(`/tv/${tvId}/season/${seasonNumber}`);
+      if (!currentModalMedia || currentModalMedia.id !== tvId || modalSelectedSeason !== seasonNumber) return;
       const episodes = seasonData.episodes || [];
       list.innerHTML = '';
       epSelect.innerHTML = '';
@@ -970,14 +1006,15 @@
           <img src="${thumbUrl}" alt="Épisode ${ep.episode_number}" class="episode-card-thumb" loading="lazy">
           <div class="episode-card-body">
             <div class="episode-card-title">Épisode ${ep.episode_number} : ${ep.name || 'Épisode ' + ep.episode_number}</div>
-            <div class="episode-card-sub">${runtimeText ? runtimeText + ' • ' : ''}${ep.overview || 'Regarder dès maintenant sur ZETFLIX.'}</div>
+            <div class="episode-card-sub">${runtimeText ? runtimeText + ' • ' : ''}${ep.overview || 'Regarder dès maintenant sur MovieZ.'}</div>
           </div>
           <button class="episode-card-play-action">▶ Lire</button>
         `;
 
         row.onclick = () => {
+          const media = currentModalMedia;
           closeDetailsModal();
-          openPlayer(currentModalMedia, seasonNumber, ep.episode_number);
+          if (media) openPlayer(media, seasonNumber, ep.episode_number);
         };
 
         list.appendChild(row);
@@ -995,6 +1032,7 @@
   // =========================================================================
   async function openPlayer(item, season = 1, episode = 1) {
     activeMedia = item;
+    document.getElementById('playerServerSelect').value = currentServer;
     const isMov = isMovie(item);
     currentSeason = parseInt(season, 10) || 1;
     currentEpisode = parseInt(episode, 10) || 1;
@@ -1014,23 +1052,12 @@
       seriesNav.style.display = 'none';
     }
 
-    // Réinitialiser la progression et le temps
-    playerCurrentSeconds = 1458; // 24:18 (maquette)
-    playerTotalSeconds = 8895;   // 2:28:15
-    updatePlayerTimeUI();
-
-    // Mettre à jour l'iframe
+    // Un lecteur intégré externe gère ses propres commandes et son temps de lecture.
+    // Seule l'ouverture du titre est mémorisée ici.
     updatePlayerEmbed();
-
-    // Sauvegarder dans l'historique
-    saveHistory(item, currentSeason, currentEpisode, 25);
-
-    // Afficher l'overlay
+    saveHistory(item, currentSeason, currentEpisode);
     document.getElementById('videoPlayerModal').classList.add('active');
     document.body.style.overflow = 'hidden';
-
-    // Démarrer le ticker de progression
-    startPlayerTicker();
   }
 
   function closePlayer() {
@@ -1038,7 +1065,6 @@
     document.getElementById('streamingIframe').src = '';
     document.body.style.overflow = '';
     activeMedia = null;
-    if (playerTicker) clearInterval(playerTicker);
 
     if (currentView === 'history') renderHistory();
   }
@@ -1164,29 +1190,10 @@
         : `https://multiembed.mov/?video_id=${id}&tmdb=1&s=${currentSeason}&e=${currentEpisode}`;
     }
 
-    iframe.src = embedUrl;
     iframe.onload = () => {
       loader.style.display = 'none';
     };
-  }
-
-  function startPlayerTicker() {
-    if (playerTicker) clearInterval(playerTicker);
-    playerTicker = setInterval(() => {
-      if (isPlaying && playerCurrentSeconds < playerTotalSeconds) {
-        playerCurrentSeconds += 1;
-        updatePlayerTimeUI();
-      }
-    }, 1000);
-  }
-
-  function updatePlayerTimeUI() {
-    const fill = document.getElementById('playerProgressFill');
-    const timeDisp = document.getElementById('playerTimeDisplay');
-    const pct = Math.min(100, Math.max(0, (playerCurrentSeconds / playerTotalSeconds) * 100));
-
-    fill.style.width = `${pct}%`;
-    timeDisp.textContent = `${formatTime(playerCurrentSeconds)} / ${formatTime(playerTotalSeconds)}`;
+    iframe.src = embedUrl;
   }
 
   // =========================================================================
@@ -1253,7 +1260,7 @@
           storageSet(STORAGE_KEYS.profile, profile);
           updateProfileUI();
         }
-        alert('✅ Sauvegarde ZETFLIX restaurée avec succès !');
+        alert('✅ Sauvegarde MovieZ restaurée avec succès !');
         updateStatsCounters();
         switchView('home');
       } catch (err) {
@@ -1283,7 +1290,45 @@
   // =========================================================================
   // 15. INITIALISATION DES ÉCOUTEURS D'ÉVÉNEMENTS
   // =========================================================================
+  function moveDirectionalFocus(event) {
+    const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const direction = directions[event.key];
+    if (!direction || event.altKey || event.ctrlKey || event.metaKey ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
+    const scope = document.getElementById('videoPlayerModal').classList.contains('active')
+      ? document.getElementById('videoPlayerModal')
+      : document.getElementById('detailsModal').classList.contains('active')
+        ? document.getElementById('detailsModal') : document;
+    const focusables = [...scope.querySelectorAll('button, [tabindex="0"], select, input, a[href]')]
+      .filter(el => !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+    const origin = document.activeElement;
+    if (!focusables.includes(origin)) return;
+    const rect = origin.getBoundingClientRect();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    let best = null, score = Infinity;
+    for (const el of focusables) {
+      if (el === origin) continue;
+      const r = el.getBoundingClientRect();
+      const dx = r.left + r.width / 2 - x, dy = r.top + r.height / 2 - y;
+      const forward = dx * direction[0] + dy * direction[1];
+      if (forward < 2) continue;
+      const sideways = Math.abs(dx * direction[1] - dy * direction[0]);
+      const distance = forward + sideways * 2.5;
+      if (distance < score) { score = distance; best = el; }
+    }
+    if (best) { event.preventDefault(); best.focus(); }
+  }
+
   function initEventListeners() {
+    document.addEventListener('keydown', moveDirectionalFocus);
+    document.querySelectorAll('[role="button"][tabindex]').forEach(el => {
+      el.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          el.click();
+        }
+      });
+    });
     // 1. Navigation Sidebar & Mobile
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(btn => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
@@ -1299,11 +1344,19 @@
     const globalClear = document.getElementById('globalSearchClear');
     globalInput.addEventListener('input', (e) => {
       const q = e.target.value;
+      ++searchRequestId;
+      if (q.trim().length >= 2) {
+        document.getElementById('searchResultsGrid').innerHTML = '';
+        document.getElementById('searchResultsMeta').style.display = 'block';
+        document.getElementById('searchResultsCount').textContent = 'Recherche en cours…';
+        document.getElementById('searchEmptyState').style.display = 'none';
+      }
       globalClear.style.display = q ? 'block' : 'none';
       if (currentView !== 'search') {
-        switchView('search');
+        switchView('search', { focusSearch: false });
       }
       document.getElementById('dedicatedSearchInput').value = q;
+      document.getElementById('dedicatedSearchClear').style.display = q ? 'block' : 'none';
       clearTimeout(searchDebounceTimer);
       searchDebounceTimer = setTimeout(() => performDedicatedSearch(q.trim()), 350);
     });
@@ -1312,6 +1365,8 @@
       globalInput.value = '';
       globalClear.style.display = 'none';
       document.getElementById('dedicatedSearchInput').value = '';
+      document.getElementById('dedicatedSearchClear').style.display = 'none';
+      clearTimeout(searchDebounceTimer);
       loadSearchDiscovery();
     });
 
@@ -1320,6 +1375,13 @@
     const dedicatedClear = document.getElementById('dedicatedSearchClear');
     dedicatedInput.addEventListener('input', (e) => {
       const q = e.target.value;
+      ++searchRequestId;
+      if (q.trim().length >= 2) {
+        document.getElementById('searchResultsGrid').innerHTML = '';
+        document.getElementById('searchResultsMeta').style.display = 'block';
+        document.getElementById('searchResultsCount').textContent = 'Recherche en cours…';
+        document.getElementById('searchEmptyState').style.display = 'none';
+      }
       dedicatedClear.style.display = q ? 'block' : 'none';
       globalInput.value = q;
       globalClear.style.display = q ? 'block' : 'none';
@@ -1332,6 +1394,7 @@
       dedicatedClear.style.display = 'none';
       globalInput.value = '';
       globalClear.style.display = 'none';
+      clearTimeout(searchDebounceTimer);
       loadSearchDiscovery();
     });
 
@@ -1500,36 +1563,6 @@
       updatePlayerEmbed();
     });
 
-    // Barre de progression cliquable dans le lecteur
-    const progWrap = document.getElementById('playerProgressWrap');
-    progWrap.addEventListener('click', (e) => {
-      const rect = progWrap.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-      playerCurrentSeconds = Math.floor(ratio * playerTotalSeconds);
-      updatePlayerTimeUI();
-    });
-
-    // Boutons -10s, +10s, Play/Pause
-    document.getElementById('playerRewind10Btn').addEventListener('click', () => {
-      playerCurrentSeconds = Math.max(0, playerCurrentSeconds - 10);
-      updatePlayerTimeUI();
-    });
-    document.getElementById('playerForward10Btn').addEventListener('click', () => {
-      playerCurrentSeconds = Math.min(playerTotalSeconds, playerCurrentSeconds + 10);
-      updatePlayerTimeUI();
-    });
-    document.getElementById('playerPlayPauseBtn').addEventListener('click', () => {
-      isPlaying = !isPlaying;
-      document.getElementById('iconPlay').style.display = isPlaying ? 'none' : 'block';
-      document.getElementById('iconPause').style.display = isPlaying ? 'block' : 'none';
-    });
-
-    document.getElementById('playerVolumeBtn').addEventListener('click', () => {
-      isMuted = !isMuted;
-      document.getElementById('playerVolumeBtn').style.opacity = isMuted ? '0.4' : '1';
-    });
-
     document.getElementById('playerFullscreenToggleBtn').addEventListener('click', () => {
       const player = document.getElementById('videoPlayerModal');
       if (!document.fullscreenElement) {
@@ -1547,8 +1580,6 @@
     document.getElementById('markWatchedCheckBtn').addEventListener('click', () => {
       if (activeMedia) {
         saveHistory(activeMedia, currentSeason, currentEpisode, 100);
-        playerCurrentSeconds = playerTotalSeconds;
-        updatePlayerTimeUI();
         alert('✓ Marqué comme vu !');
       }
     });
@@ -1591,6 +1622,7 @@
         const act = btn.dataset.action;
         if (act === 'go-profile') switchView('profile');
         else if (act === 'go-library') switchView('library');
+        else if (act === 'go-downloads') switchView('downloads');
         else if (act === 'go-settings') switchView('settings');
         else if (act === 'cast-tv') {
           switchView('settings');

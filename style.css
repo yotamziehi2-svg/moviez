@@ -2397,3 +2397,163 @@ svg { width: 100%; height: 100%; display: block; }
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* MovieZ — navigation et présentation cinéma */
+:root {
+  --bg-main: #10131b;
+  --bg-secondary: #191e29;
+  --bg-card: #202633;
+  --bg-card-hover: #2a3242;
+  --primary-purple: #e9b65f;
+  --secondary-purple: #f4c978;
+  --purple-glow: rgba(233, 182, 95, .25);
+  --purple-gradient: linear-gradient(135deg, #f6d08a, #dfa64a);
+  --text-main: #f5f3ef;
+  --text-muted: #b0b7c5;
+  --border-color: #303747;
+  --border-light: #465066;
+  --topbar-height: 76px;
+}
+.app-layout { display: block; }
+.main-wrapper { margin-left: 0; }
+.topbar {
+  gap: 20px;
+  padding: 0 clamp(20px, 4vw, 68px);
+  background: rgba(16,19,27,.96);
+  border-bottom: 1px solid var(--border-color);
+}
+.topbar .sidebar {
+  position: static;
+  width: auto;
+  height: auto;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(18px, 3vw, 48px);
+  overflow: visible;
+}
+.topbar .sidebar-brand { padding: 0; margin: 0; flex-shrink: 0; cursor: pointer; }
+.brand-name { font-size: 1.7rem; letter-spacing: -.065em; }
+.brand-name-accent { color: var(--secondary-purple); }
+.brand-logo-icon { background: var(--purple-gradient); box-shadow: none; }
+.brand-logo-icon svg { width: 22px; height: 22px; }
+.brand-logo-icon svg path { fill: #171a22; }
+.topbar .sidebar-nav {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+}
+.topbar .nav-section-label, .topbar .sidebar-user-card { display: none; }
+.topbar .nav-item {
+  width: auto;
+  padding: 9px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  font-size: .88rem;
+  font-weight: 600;
+}
+.topbar .nav-item svg { display: none; }
+.topbar .nav-item.active { background: #292b34; color: var(--secondary-purple); box-shadow: none; }
+.topbar .nav-item.active::before { display: none; }
+.topbar .nav-item[data-view="search"], .topbar .nav-item[data-view="downloads"] { display: none; }
+.topbar-search-box, .topbar-search-box:focus-within {
+  width: clamp(160px, 19vw, 300px);
+  background: var(--bg-secondary);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.topbar-actions { flex-shrink: 0; }
+.content-viewport { padding-bottom: 64px; }
+.hero-banner {
+  height: clamp(380px, 52vw, 620px);
+  margin: 0 0 34px;
+  padding: clamp(28px, 5vw, 84px) clamp(24px, 5vw, 84px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-secondary);
+}
+.hero-backdrop { background-position: center 30%; }
+.hero-overlay-gradient {
+  background: linear-gradient(90deg, #10131b 0%, rgba(16,19,27,.86) 27%, rgba(16,19,27,.22) 68%, transparent 100%),
+              linear-gradient(0deg, #10131b 0%, rgba(16,19,27,.15) 33%, transparent 70%);
+}
+.hero-content { max-width: 590px; }
+.hero-tag-spotlight { color: var(--secondary-purple); background: rgba(20,23,30,.7); border-color: #a88345; }
+.hero-title { font-size: clamp(2.3rem, 5.3vw, 5rem); letter-spacing: -.055em; line-height: 1.02; }
+.hero-synopsis { color: #d4d8e0; font-size: clamp(.93rem, 1.2vw, 1.06rem); }
+.hero-dots-container { right: clamp(24px, 5vw, 84px); bottom: 30px; }
+.btn-purple-solid { color: #171a22; background: var(--purple-gradient); box-shadow: none; }
+.btn-purple-solid:hover { filter: brightness(1.08); }
+.catalog-sections-container { padding: 0 clamp(20px, 4vw, 68px); gap: 32px; }
+.catalog-row-header { margin-bottom: 14px; }
+.catalog-row-title { letter-spacing: -.035em; }
+.media-card { border-radius: 12px; }
+.card-poster-box { border-radius: 12px; }
+.card-hover-actions { pointer-events: none; }
+.media-card:hover .card-hover-actions, .media-card:focus-within .card-hover-actions { opacity: 1; transform: none; pointer-events: auto; }
+.media-card:focus-visible, button:focus-visible, [role="button"]:focus-visible {
+  outline: 3px solid var(--secondary-purple);
+  outline-offset: 3px;
+}
+.player-topbar { height: auto; min-height: 64px; padding: 10px 20px; background: #10131b; }
+.player-video-viewport { min-height: 0; }
+.player-video-viewport iframe { display: block; }
+.player-bottombar { flex-direction: row; align-items: center; justify-content: space-between; background: #10131b; gap: 16px; padding: 12px 20px; }
+.player-help { color: var(--text-muted); font-size: .85rem; }
+@media (max-width: 1150px) {
+  .topbar { gap: 12px; padding: 0 20px; }
+  .topbar .sidebar { gap: 14px; }
+  .topbar .nav-item { padding: 8px; }
+  .topbar .sidebar-nav { gap: 1px; }
+  #toggleFullscreenBtn { display: none; }
+}
+@media (max-width: 960px) {
+  .topbar { height: auto; min-height: 64px; flex-wrap: wrap; padding: 10px 16px 0; }
+  .topbar .sidebar { display: contents; }
+  .topbar .sidebar-brand { order: 0; }
+  .topbar-search-box, .topbar-search-box:focus-within { order: 1; flex: 1; width: auto; min-width: 100px; }
+  .topbar-actions { order: 2; }
+  .topbar .sidebar-nav { order: 3; width: 100%; overflow-x: auto; padding: 0 0 8px; scrollbar-width: none; }
+  .topbar .nav-item { padding: 8px 12px; }
+  .mobile-bottom-bar { display: none; }
+  .main-wrapper { padding-bottom: 0; }
+  .hero-banner { margin: 0 0 24px; border-radius: 0; height: clamp(340px, 62vw, 480px); }
+}
+@media (max-width: 520px) {
+  .topbar .brand-logo-icon { width: 30px; height: 30px; }
+  .brand-name { font-size: 1.35rem; }
+  .topbar-actions { gap: 6px; }
+  #notifBellBtn { display: none; }
+  .topbar-search-box, .topbar-search-box:focus-within { padding: 8px; gap: 6px; }
+  .topbar-search-box input { min-width: 0; font-size: .8rem; }
+  .hero-banner { padding: 22px 18px 42px; }
+  .hero-overlay-gradient { background: linear-gradient(0deg, #10131b 0%, rgba(16,19,27,.78) 42%, rgba(16,19,27,.08) 100%); }
+  .hero-title { font-size: 2rem; }
+  .hero-dots-container { bottom: 12px; }
+  .player-topbar { flex-wrap: wrap; gap: 8px; padding: 8px; }
+  .player-topbar-right { gap: 6px; }
+  .player-bottombar { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+.row-view-all-link { background: transparent; border: 0; padding: 6px 0 6px 10px; }
+.topbar .nav-item:hover { transform: none; }
+.catalog-status { color: var(--text-muted); padding: 16px 0; }
+.hero-dot { border: 0; cursor: pointer; }
+@media (hover: none) {
+  .card-hover-actions { opacity: 1; transform: none; pointer-events: auto; }
+}
+@media (max-width: 960px) {
+  .topbar .sidebar-nav { flex: 0 0 100%; min-width: 0; }
+}
