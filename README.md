@@ -28,3 +28,15 @@ Les commandes de lecture appartiennent au lecteur intégré du fournisseur séle
 ## Vérifications
 
 La syntaxe JavaScript peut être vérifiée avec `node --check app.js`. Les parcours accueil, recherche, fiche, liste et sélection d’épisodes ont été vérifiés dans Chromium. Le catalogue et la recherche ont également été testés avec TMDB.
+
+## Lecteur
+
+Le module `player.js` regroupe les intégrations et le suivi des sessions. Le mode automatique essaie les sources configurées lorsqu’un lecteur échoue à s’ouvrir ou ne répond pas dans le délai prévu. Une page intégrée ouverte ne prouve pas que la vidéo est lisible. Les événements de lecture VidZee permettent de confirmer la lecture et de mémoriser la progression lorsqu’ils sont émis. Les autres sources peuvent être confirmées manuellement.
+
+Les sources disponibles dans le sélecteur sont VidZee, VidZee V2, VidSrc, Embed.su et SuperEmbed. Leur fonctionnement dépend des services tiers. Les informations « Où regarder » proviennent de TMDB et de JustWatch.
+
+Pour vérifier le module sans dépendance supplémentaire
+
+```bash
+node --test tests/player.test.cjs
+```

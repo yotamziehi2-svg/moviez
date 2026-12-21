@@ -2576,3 +2576,7 @@ svg { width: 100%; height: 100%; display: block; }
   .player-help { flex-basis: 100%; }
 }
 #playerWatchLink[hidden] { display: none; }
+.player-source-info { flex: 1; min-width: 180px; }
+.player-bottombar { flex-wrap: wrap; }
+#playerConfirmBtn[hidden] { display: none; }
+#playerAttribution[hidden] { display: none; }

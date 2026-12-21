@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
   
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="style.css?v=moviez-2">
+  <link rel="stylesheet" href="style.css?v=moviez-3">
 </head>
 <body class="zetflix-app">
 
@@ -540,12 +540,7 @@
                 <h3 class="panel-heading" style="margin-top:24px;">Serveur de streaming préféré</h3>
                 <div class="settings-card-item">
                   <label class="setting-form-label">Serveur principal :</label>
-                  <select class="custom-select" id="preferredServerSelect">
-                    <option value="vidzy">Vidzy</option>
-                    <option value="vidsrc">VidSrc (Serveur Ultra Rapide)</option>
-                    <option value="embedsu">EmbedSu (HD Multi-langues)</option>
-                    <option value="superembed">SuperEmbed (Fallback)</option>
-                  </select>
+                  <select class="custom-select" id="preferredServerSelect"></select>
                 </div>
 
                 <h3 class="panel-heading" style="margin-top:24px;">Diffusion sur Smart TV & Cast</h3>
@@ -765,22 +760,7 @@
         <!-- Sélecteur de Serveurs sans pub -->
         <div class="player-dropdown-wrap">
           <label class="player-control-lbl">Serveur :</label>
-          <select class="custom-select select-sm" id="playerServerSelect">
-            <option value="vidzy">Vidzy</option>
-            <option value="vidsrc" selected>VidSrc</option>
-            <option value="embedsu">EmbedSu (Multi-flux)</option>
-            <option value="superembed">SuperEmbed</option>
-          </select>
-        </div>
-
-        <!-- Sélecteur Audio / Langue -->
-        <div class="player-dropdown-wrap">
-          <label class="player-control-lbl">Audio :</label>
-          <select class="custom-select select-sm" id="playerLangSelect">
-            <option value="">Auto (VF)</option>
-            <option value="vf">Français (VF)</option>
-            <option value="vostfr">VOSTFR</option>
-          </select>
+          <select class="custom-select select-sm" id="playerServerSelect" aria-label="Source vidéo"></select>
         </div>
 
         <!-- Caster sur Smart TV -->
@@ -811,10 +791,16 @@
     </div>
 
     <div class="player-bottombar">
-      <p class="player-help">Si la vidéo ne démarre pas, essayez un autre serveur ou relancez le lecteur.</p>
+      <div class="player-source-info">
+        <p class="player-help" id="playerSourceStatus" role="status" aria-live="polite"></p>
+        <span class="player-help" id="playerTime"></span>
+      </div>
+      <button class="control-btn" id="playerNextSourceBtn" type="button">Source suivante</button>
+      <button class="control-btn" id="playerConfirmBtn" type="button" hidden>La vidéo fonctionne</button>
       <button class="control-btn" id="playerRetryBtn" type="button">Relancer</button>
       <button class="control-btn" id="playerTrailerBtn" type="button">Bande-annonce</button>
       <a class="control-btn" id="playerWatchLink" target="_blank" rel="noopener noreferrer" hidden>Où regarder ↗</a>
+      <a class="player-help" id="playerAttribution" href="https://www.justwatch.com/fr" target="_blank" rel="noopener noreferrer" hidden>JustWatch</a>
       <span class="player-help" id="playerMessage" role="status" aria-live="polite"></span>
       <button class="control-btn" id="markWatchedCheckBtn" title="Marquer comme vu">✓ Marquer comme vu</button>
     </div>
@@ -822,6 +808,7 @@
 
   <!-- Scripts -->
   <script src="config.js?v=dark-cinema-premium-2"></script>
-  <script src="app.js?v=moviez-2"></script>
+  <script src="player.js?v=moviez-3"></script>
+  <script src="app.js?v=moviez-3"></script>
 </body>
 </html>

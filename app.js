@@ -62,7 +62,7 @@
   let wishlist = storageGet(STORAGE_KEYS.wishlist, []);
   let historyList = storageGet(STORAGE_KEYS.history, []);
   let settings = storageGet(STORAGE_KEYS.settings, {
-    preferredServer: 'vidsrc',
+    preferredServer: 'auto',
     playbackQuality: 'auto',
     smoothAnim: true,
   });
@@ -106,11 +106,9 @@
   let activeMedia = null;
   let currentSeason = 1;
   let currentEpisode = 1;
-  // L’ancienne valeur par défaut ne répond plus pour les films testés.
-  let currentServer = !settings.preferredServer || settings.preferredServer === 'vidzy'
-    ? 'vidsrc' : settings.preferredServer;
-  let currentLang = '';
-  let playerLoadingTimer = null;
+  let currentServer = MovieZPlayer.normalizeSource(settings.preferredServer);
+  let videoEngine = null;
+  let activeSource = 'vidzee';
   let playerRequestId = 0;
   let trailerMode = false;
 
@@ -715,7 +713,7 @@
     }
   }
 
-  function saveHistory(item, season = 1, episode = 1, progress = 0) {
+  function saveHistory(item, season = 1, episode = 1, progress = null, playback = null) {
     const isMov = isMovie(item);
     const existingIdx = historyList.findIndex(h => h.id === item.id);
 
@@ -730,7 +728,10 @@
       overview: item.overview,
       season,
       episode,
-      progress,
+      progress: progress ?? (existingIdx >= 0 && historyList[existingIdx].season === season &&
+        historyList[existingIdx].episode === episode ? historyList[existingIdx].progress || 0 : 0),
+      playback: playback || (existingIdx >= 0 && historyList[existingIdx].season === season &&
+        historyList[existingIdx].episode === episode ? historyList[existingIdx].playback : null),
       updatedAt: Date.now(),
     };
 
@@ -1037,10 +1038,13 @@
   // =========================================================================
   async function openPlayer(item, season = 1, episode = 1) {
     activeMedia = item;
+    currentServer = MovieZPlayer.normalizeSource(settings.preferredServer);
     ++playerRequestId;
     trailerMode = false;
     document.getElementById('playerMessage').textContent = '';
+    document.getElementById('playerTime').textContent = '';
     document.getElementById('playerWatchLink').hidden = true;
+    document.getElementById('playerAttribution').hidden = true;
     document.getElementById('playerTrailerBtn').textContent = 'Bande-annonce';
     loadWatchOptions(item, playerRequestId);
     document.getElementById('playerServerSelect').value = currentServer;
@@ -1073,9 +1077,8 @@
 
   function closePlayer() {
     document.getElementById('videoPlayerModal').classList.remove('active');
-    clearTimeout(playerLoadingTimer);
+    videoEngine.stop();
     ++playerRequestId;
-    document.getElementById('streamingIframe').src = '';
     document.body.style.overflow = '';
     activeMedia = null;
 
@@ -1174,6 +1177,7 @@
       const anchor = document.getElementById('playerWatchLink');
       anchor.href = link;
       anchor.hidden = false;
+      document.getElementById('playerAttribution').hidden = false;
     } catch (error) {
       // Les offres dépendent de la région et peuvent être absentes.
     }
@@ -1205,7 +1209,7 @@
         return;
       }
       trailerMode = true;
-      clearTimeout(playerLoadingTimer);
+      videoEngine.stop();
       document.getElementById('playerLoaderSpinner').style.display = 'none';
       document.getElementById('streamingIframe').src = 'https://www.youtube.com/embed/' + encodeURIComponent(trailer.key);
       document.getElementById('playerTrailerBtn').textContent = 'Retour au lecteur';
@@ -1218,54 +1222,40 @@
   function updatePlayerEmbed() {
     if (!activeMedia) return;
     trailerMode = false;
+    document.getElementById('playerTime').textContent = '';
     document.getElementById('playerTrailerBtn').textContent = 'Bande-annonce';
     document.getElementById('playerMessage').textContent = '';
-    const loader = document.getElementById('playerLoaderSpinner');
-    const iframe = document.getElementById('streamingIframe');
-    loader.style.display = 'flex';
-    clearTimeout(playerLoadingTimer);
-    // Une page intégrée peut rester en chargement alors que son contenu est déjà visible.
-    playerLoadingTimer = setTimeout(() => { loader.style.display = 'none'; }, 3500);
-    const audioSelect = document.getElementById('playerLangSelect');
-    audioSelect.disabled = currentServer !== 'vidzy';
-    audioSelect.title = audioSelect.disabled ? 'Langue à choisir dans le lecteur intégré' : 'Langue';
+    videoEngine.load({ id: activeMedia.id, type: isMovie(activeMedia) ? 'movie' : 'tv' },
+      currentSeason, currentEpisode, currentServer);
+  }
 
-    const isMov = isMovie(activeMedia);
-    const id = activeMedia.id;
-    let embedUrl = '';
-
-    const params = new URLSearchParams({
-      color: '751BEB', // Violet officiel Dark Cinema
-      autoplay: '1',
+  function initVideoEngine() {
+    MovieZPlayer.populateSelect(document.getElementById('playerServerSelect'), currentServer);
+    MovieZPlayer.populateSelect(document.getElementById('preferredServerSelect'), currentServer);
+    videoEngine = MovieZPlayer.createPlayer(document.getElementById('streamingIframe'), status => {
+      activeSource = status.source;
+      videoEngine.describe(document.getElementById('playerServerSelect'));
+      const sourceName = MovieZPlayer.sources.find(source => source.id === status.source)?.name || status.source;
+      const labels = {
+        loading: 'Ouverture du lecteur…',
+        unconfirmed: 'Lecture non confirmée. Essayez une autre source si nécessaire.',
+        error: 'Impossible d’ouvrir cette source.',
+        playing: 'Lecture confirmée',
+        paused: 'Lecture en pause',
+        ended: 'Lecture terminée',
+        confirmed: 'Lecture confirmée par vous',
+      };
+      document.getElementById('playerSourceStatus').textContent = sourceName + ' · ' + labels[status.state];
+      document.getElementById('playerConfirmBtn').hidden = !status.canConfirm;
+      document.getElementById('playerLoaderSpinner').style.display = status.state === 'loading' ? 'flex' : 'none';
+    }, playback => {
+      if (!activeMedia || trailerMode) return;
+      const percent = Math.round(playback.time / playback.duration * 100);
+      saveHistory(activeMedia, playback.season, playback.episode, percent,
+        { time: playback.time, duration: playback.duration, source: activeSource });
+      document.getElementById('playerTime').textContent =
+        formatTime(playback.time) + ' / ' + formatTime(playback.duration);
     });
-    if (currentLang) params.set('lang', currentLang);
-
-    if (currentServer === 'vidzy') {
-      if (isMov) {
-        embedUrl = `https://vidzy.org/movie/${id}?${params.toString()}`;
-      } else {
-        params.set('autonext', '1');
-        embedUrl = `https://vidzy.org/serie/${id}/${currentSeason}/${currentEpisode}?${params.toString()}`;
-      }
-    } else if (currentServer === 'vidsrc') {
-      embedUrl = isMov
-        ? `https://vidsrc.to/embed/movie/${id}`
-        : `https://vidsrc.to/embed/tv/${id}/${currentSeason}/${currentEpisode}`;
-    } else if (currentServer === 'embedsu') {
-      embedUrl = isMov
-        ? `https://embed.su/embed/movie/${id}`
-        : `https://embed.su/embed/tv/${id}/${currentSeason}/${currentEpisode}`;
-    } else if (currentServer === 'superembed') {
-      embedUrl = isMov
-        ? `https://multiembed.mov/?video_id=${id}&tmdb=1`
-        : `https://multiembed.mov/?video_id=${id}&tmdb=1&s=${currentSeason}&e=${currentEpisode}`;
-    }
-
-    iframe.onload = () => {
-      clearTimeout(playerLoadingTimer);
-      loader.style.display = 'none';
-    };
-    iframe.src = embedUrl;
   }
 
   // =========================================================================
@@ -1283,7 +1273,7 @@
 
   function updateSettingsUI() {
     document.getElementById('tmdbApiKeyInput').value = apiKey;
-    document.getElementById('preferredServerSelect').value = currentServer;
+    document.getElementById('preferredServerSelect').value = MovieZPlayer.normalizeSource(settings.preferredServer);
     document.getElementById('playbackQualitySelect').value = settings.playbackQuality || 'auto';
     document.getElementById('smoothAnimToggle').checked = settings.smoothAnim !== false;
 
@@ -1632,10 +1622,12 @@
       currentServer = e.target.value;
       updatePlayerEmbed();
     });
-    document.getElementById('playerLangSelect').addEventListener('change', (e) => {
-      currentLang = e.target.value;
+    document.getElementById('playerNextSourceBtn').addEventListener('click', () => {
+      currentServer = videoEngine.next(activeSource);
+      document.getElementById('playerServerSelect').value = currentServer;
       updatePlayerEmbed();
     });
+    document.getElementById('playerConfirmBtn').addEventListener('click', () => videoEngine.confirm());
 
     document.getElementById('playerFullscreenToggleBtn').addEventListener('click', () => {
       const player = document.getElementById('videoPlayerModal');
@@ -1737,6 +1729,7 @@
   };
 
   document.addEventListener('DOMContentLoaded', () => {
+    initVideoEngine();
     updateProfileUI();
     updateStatsCounters();
     initEventListeners();
