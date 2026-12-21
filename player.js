@@ -16,6 +16,12 @@
         : `https://player.vidzee.wtf/v2/embed/tv/${m.id}/${s}/${e}`,
     },
     {
+      id: 'vidzy', name: 'Vidzy (VF)',
+      url: (m, s, e) => m.type === 'movie'
+        ? `https://vidzy.org/movie/${m.id}`
+        : `https://vidzy.org/serie/${m.id}/${s}/${e}`,
+    },
+    {
       id: 'vidsrc', name: 'VidSrc',
       url: (m, s, e) => m.type === 'movie'
         ? `https://vidsrc.to/embed/movie/${m.id}`
