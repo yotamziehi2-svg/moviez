@@ -168,6 +168,7 @@
   // 4. ROUTEUR SPA (SWITCHVIEW) & GESTION DE L'INTERFACE
   // =========================================================================
   function switchView(viewName, { focusSearch = true } = {}) {
+    stopPagination();
     currentView = viewName;
 
     // Fermer les menus déroulants ouverts
@@ -385,6 +386,50 @@
       track.appendChild(card);
     });
 
+    // Les rangées de l’accueil chargent aussi la suite à l’approche du bord droit.
+    if (config && !isTop10) {
+      let page = 1;
+      let total = 500;
+      let loading = false;
+      let failed = false;
+      const seen = new Set(items.map(item => (isMovie(item) ? 'movie' : 'tv') + ':' + item.id));
+      const retry = document.createElement('button');
+      retry.className = 'carousel-retry';
+      retry.type = 'button';
+      retry.textContent = 'Réessayer';
+      retry.hidden = true;
+
+      async function loadMore() {
+        if (loading || failed || page >= total || page >= 500 || currentView !== 'home') return;
+        loading = true;
+        try {
+          const data = await fetchTMDB(config.endpoint, { ...config.params, page: page + 1 });
+          page++;
+          total = Math.min(500, data.total_pages || page);
+          for (const raw of data.results || []) {
+            if (!raw.poster_path || raw.media_type === 'person') continue;
+            const item = config.filterType ? { ...raw, media_type: config.filterType } : raw;
+            const key = (isMovie(item) ? 'movie' : 'tv') + ':' + item.id;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            track.appendChild(createMediaCard(item));
+          }
+          retry.hidden = true;
+        } catch (error) {
+          failed = true;
+          retry.hidden = false;
+        } finally {
+          loading = false;
+        }
+      }
+
+      retry.onclick = () => { failed = false; loadMore(); };
+      track.addEventListener('scroll', () => {
+        if (track.scrollWidth - track.scrollLeft - track.clientWidth < 450) loadMore();
+      }, { passive: true });
+      slider.appendChild(retry);
+    }
+
     const leftBtn = document.createElement('button');
     leftBtn.className = 'slider-arrow-btn left';
     leftBtn.innerHTML = '‹';
@@ -400,7 +445,7 @@
     return row;
   }
 
-  async function openCollection(config) {
+  function openCollection(config) {
     currentView = 'collection';
     closeAllDropdowns();
     document.querySelectorAll('.sidebar-nav .nav-item, .mobile-bottom-bar .mob-tab-btn').forEach(btn => btn.classList.remove('active'));
@@ -409,22 +454,16 @@
     document.getElementById('catalogViewTitle').textContent = config.title;
     document.getElementById('catalogViewSubtitle').textContent = 'Sélection du catalogue';
     document.getElementById('catalogSortSelect').style.display = 'none';
-    const grid = document.getElementById('catalogGrid');
-    const loader = document.getElementById('catalogLoader');
-    grid.innerHTML = '';
-    loader.style.display = 'flex';
     window.scrollTo({ top: 0 });
-    try {
-      const data = await fetchTMDB(config.endpoint, config.params || {});
-      if (currentView !== 'collection') return;
-      (data.results || []).filter(i => i.media_type !== 'person').forEach(item => {
-        grid.appendChild(createMediaCard({ ...item, ...(config.filterType ? { media_type: config.filterType } : {}) }));
-      });
-    } catch (error) {
-      if (currentView === 'collection') grid.textContent = 'Cette sélection est momentanément indisponible.';
-    } finally {
-      if (currentView === 'collection') loader.style.display = 'none';
-    }
+    startPagination('catalog', async page => {
+      const data = await fetchTMDB(config.endpoint, { ...config.params, page });
+      return {
+        items: (config.isTop10 ? (data.results || []).slice(0, 10) : (data.results || []))
+          .filter(i => i.media_type !== 'person').map(item =>
+            ({ ...item, ...(config.filterType ? { media_type: config.filterType } : {}) })),
+        total: config.isTop10 ? 1 : data.total_pages || 1,
+      };
+    });
   }
 
   // =========================================================================
@@ -525,83 +564,157 @@
   // =========================================================================
   // 7. VUE CATALOGUE (FILMS / SÉRIES AVEC TRI)
   // =========================================================================
-  async function loadCatalogData() {
-    const grid = document.getElementById('catalogGrid');
-    const loader = document.getElementById('catalogLoader');
-    grid.innerHTML = '';
-    loader.style.display = 'flex';
+  // Une seule pagination active à la fois. Les réponses d’une ancienne vue sont ignorées.
+  let pagination = null;
 
-    try {
-      const sortVal = document.getElementById('catalogSortSelect').value;
-      let endpoint = catalogType === 'movie' ? '/movie/popular' : '/tv/popular';
-      let params = { page: 1 };
+  function stopPagination() {
+    if (!pagination) return;
+    pagination.observer?.disconnect();
+    pagination.controls.hidden = true;
+    pagination.controls.querySelector('button').onclick = null;
+    document.getElementById(pagination.kind + 'Loader').style.display = 'none';
+    pagination = null;
+  }
 
-      if (sortVal === 'rating') {
-        endpoint = catalogType === 'movie' ? '/movie/top_rated' : '/tv/top_rated';
-      } else if (sortVal === 'recent') {
-        endpoint = catalogType === 'movie' ? '/movie/now_playing' : '/tv/on_the_air';
+  function startPagination(kind, fetchPage) {
+    stopPagination();
+    const grid = document.getElementById(kind + 'Grid');
+    const loader = document.getElementById(kind + 'Loader');
+    const controls = document.getElementById(kind + 'More');
+    const button = controls.querySelector('button');
+    const status = controls.querySelector('.pagination-status');
+    const state = { kind, controls, page: 1, total: Infinity, loading: false,
+      paused: false, emptyPages: 0, seen: new Set(), observer: null };
+    pagination = state;
+    grid.replaceChildren();
+    controls.hidden = false;
+    status.textContent = '';
+    button.textContent = 'Charger la suite';
+    button.hidden = false;
+
+    async function loadNext() {
+      if (pagination !== state || state.loading || state.page > state.total || state.page > 500) return;
+      state.loading = true;
+      state.paused = false;
+      loader.style.display = 'flex';
+      button.disabled = true;
+      status.textContent = 'Chargement…';
+      try {
+        const result = await fetchPage(state.page);
+        if (pagination !== state) return;
+        state.total = Math.min(500, Math.max(1, result.total || 1));
+        let added = 0;
+        for (const item of result.items || []) {
+          if (!item.poster_path || item.media_type === 'person') continue;
+          const key = (isMovie(item) ? 'movie' : 'tv') + ':' + item.id;
+          if (state.seen.has(key)) continue;
+          state.seen.add(key);
+          grid.appendChild(createMediaCard(item));
+          added++;
+        }
+        state.emptyPages = added ? 0 : state.emptyPages + 1;
+        state.page++;
+        state.paused = state.emptyPages >= 2;
+        status.textContent = state.page > state.total
+          ? (state.seen.size ? 'Fin du catalogue.' : 'Aucun titre trouvé.')
+          : state.paused ? 'Aucun nouveau titre sur les dernières pages.' : '';
+        button.textContent = 'Charger la suite';
+        controls.hidden = state.page > state.total;
+        if (controls.hidden) {
+          state.observer?.disconnect();
+          if (!state.seen.size) {
+            controls.hidden = false;
+            button.hidden = true;
+          }
+        } else {
+          button.hidden = false;
+        }
+      } catch (error) {
+        if (pagination !== state) return;
+        state.paused = true;
+        status.textContent = 'Chargement impossible. Vous pouvez réessayer.';
+        button.textContent = 'Réessayer';
+      } finally {
+        if (pagination === state) {
+          state.loading = false;
+          loader.style.display = 'none';
+          button.disabled = false;
+          if (!state.paused && !controls.hidden && 'IntersectionObserver' in window) {
+            requestAnimationFrame(() => {
+              if (pagination !== state || state.loading || state.paused) return;
+              const rect = controls.getBoundingClientRect();
+              if (rect.top < window.innerHeight + 500 && rect.bottom >= 0) loadNext();
+            });
+          }
+        }
       }
-
-      const data = await fetchTMDB(endpoint, params);
-      loader.style.display = 'none';
-
-      const items = (data.results || []).filter(i => i.poster_path);
-      items.forEach(item => {
-        grid.appendChild(createMediaCard({ ...item, media_type: catalogType }));
-      });
-    } catch (err) {
-      loader.style.display = 'none';
-      grid.innerHTML = `<div class="empty-state-card"><p>Erreur lors du chargement des titres.</p></div>`;
     }
+
+    button.onclick = loadNext;
+    if ('IntersectionObserver' in window) {
+      state.observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting) && !state.paused) loadNext();
+      }, { rootMargin: '500px 0px' });
+      state.observer.observe(controls);
+    }
+    loadNext();
+  }
+
+  function loadCatalogData() {
+    const type = catalogType;
+    const sort = document.getElementById('catalogSortSelect').value;
+    let endpoint = '/' + type + '/popular';
+    let params = {};
+    if (sort === 'rating') endpoint = '/' + type + '/top_rated';
+    else if (sort === 'recent') endpoint = type === 'movie' ? '/movie/now_playing' : '/tv/on_the_air';
+    else if (sort === 'title') {
+      endpoint = '/discover/' + type;
+      params = { sort_by: type === 'movie' ? 'original_title.asc' : 'name.asc' };
+    }
+    startPagination('catalog', async page => {
+      const data = await fetchTMDB(endpoint, { ...params, page });
+      return { items: (data.results || []).map(item => ({ ...item, media_type: type })), total: data.total_pages };
+    });
   }
 
   // =========================================================================
-  // 8. VUE EXPLORER (FILTRES COMBINABLES)
+  // 8. VUE EXPLORER
   // =========================================================================
   let exploreDataCache = [];
-  async function loadExploreData() {
-    const grid = document.getElementById('exploreGrid');
-    const loader = document.getElementById('exploreLoader');
-    grid.innerHTML = '';
-    loader.style.display = 'flex';
-
-    try {
-      const genre = document.getElementById('exploreGenreSelect').value;
-      const type = document.getElementById('exploreTypeSelect').value;
-      const year = document.getElementById('exploreYearSelect').value;
-      const sort = document.getElementById('exploreOrderSelect').value;
-
-      const targetType = type === 'tv' ? 'tv' : 'movie';
-      const params = {
-        sort_by: sort,
-        page: 1,
-      };
-
-      if (genre) params.with_genres = genre;
-      if (year) {
-        if (year === '2020s') {
-          params['primary_release_date.gte'] = '2020-01-01';
-        } else if (year === '2010s') {
-          params['primary_release_date.gte'] = '2010-01-01';
-          params['primary_release_date.lte'] = '2019-12-31';
-        } else if (year === '2000s') {
-          params['primary_release_date.lte'] = '2009-12-31';
-        } else {
-          params.primary_release_year = year;
-        }
+  function loadExploreData() {
+    const genre = document.getElementById('exploreGenreSelect').value;
+    const type = document.getElementById('exploreTypeSelect').value;
+    const year = document.getElementById('exploreYearSelect').value;
+    const sort = document.getElementById('exploreOrderSelect').value;
+    const tvGenres = { '28': '10759', '12': '10759', '878': '10765' };
+    let types = type === 'all' ? ['movie', 'tv'] : [type];
+    if (genre && ['27', '53', '10749'].includes(genre)) types = types.filter(t => t !== 'tv');
+    const dataCache = [];
+    exploreDataCache = dataCache;
+    startPagination('explore', async page => {
+      const results = await Promise.all(types.map(async target => {
+        const params = { page, sort_by: target === 'tv' && sort === 'primary_release_date.desc' ? 'first_air_date.desc' : sort };
+        if (genre) params.with_genres = target === 'tv' ? (tvGenres[genre] || genre) : genre;
+        const dateKey = target === 'tv' ? 'first_air_date' : 'primary_release_date';
+        const yearKey = target === 'tv' ? 'first_air_date_year' : 'primary_release_year';
+        if (year === '2020s') params[dateKey + '.gte'] = '2020-01-01';
+        else if (year === '2010s') {
+          params[dateKey + '.gte'] = '2010-01-01';
+          params[dateKey + '.lte'] = '2019-12-31';
+        } else if (year === '2000s') params[dateKey + '.lte'] = '2009-12-31';
+        else if (year) params[yearKey] = year;
+        const data = await fetchTMDB('/discover/' + target, params);
+        return { items: (data.results || []).map(item => ({ ...item, media_type: target })), total: data.total_pages || 1 };
+      }));
+      // Alterner les formats pour garder les deux visibles dans la vue mixte.
+      const items = [];
+      const max = Math.max(0, ...results.map(result => result.items.length));
+      for (let i = 0; i < max; i++) {
+        for (const result of results) if (result.items[i]) items.push(result.items[i]);
       }
-
-      const data = await fetchTMDB(`/discover/${targetType}`, params);
-      loader.style.display = 'none';
-
-      exploreDataCache = (data.results || []).filter(i => i.poster_path);
-      exploreDataCache.forEach(item => {
-        grid.appendChild(createMediaCard({ ...item, media_type: targetType }));
-      });
-    } catch (err) {
-      loader.style.display = 'none';
-      grid.innerHTML = `<div class="empty-state-card"><p>Aucun titre trouvé avec ces filtres.</p></div>`;
-    }
+      dataCache.push(...items);
+      return { items, total: Math.max(1, ...results.map(result => result.total)) };
+    });
   }
 
   // =========================================================================

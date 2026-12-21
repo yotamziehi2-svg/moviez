@@ -2580,3 +2580,23 @@ svg { width: 100%; height: 100%; display: block; }
 .player-bottombar { flex-wrap: wrap; }
 #playerConfirmBtn[hidden] { display: none; }
 #playerAttribution[hidden] { display: none; }
+
+.pagination-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px 32px;
+}
+.pagination-controls[hidden], .pagination-controls button[hidden] { display: none; }
+.pagination-status { color: var(--text-muted); font-size: .9rem; text-align: center; }
+.pagination-status:empty { display: none; }
+.carousel-retry {
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--text-main);
+  background: var(--bg-secondary);
+  cursor: pointer;
+}
+.carousel-retry[hidden] { display: none; }

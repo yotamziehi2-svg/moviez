@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
   
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="style.css?v=moviez-3">
+  <link rel="stylesheet" href="style.css?v=moviez-4">
 </head>
 <body class="zetflix-app">
 
@@ -226,6 +226,10 @@
           <div class="grid-scroll-loader" id="catalogLoader" style="display:none">
             <div class="purple-spinner"></div>
           </div>
+          <div class="pagination-controls" id="catalogMore" hidden>
+            <p class="pagination-status" role="status" aria-live="polite"></p>
+            <button class="btn btn-glass-secondary" type="button">Charger la suite</button>
+          </div>
         </section>
 
         <!-- ==================== 3. VUE EXPLORER & FILTRES COMBINABLES ==================== -->
@@ -301,6 +305,10 @@
           <div class="media-cards-grid" id="exploreGrid"></div>
           <div class="grid-scroll-loader" id="exploreLoader" style="display:none">
             <div class="purple-spinner"></div>
+          </div>
+          <div class="pagination-controls" id="exploreMore" hidden>
+            <p class="pagination-status" role="status" aria-live="polite"></p>
+            <button class="btn btn-glass-secondary" type="button">Charger la suite</button>
           </div>
         </section>
 
@@ -809,6 +817,6 @@
   <!-- Scripts -->
   <script src="config.js?v=dark-cinema-premium-2"></script>
   <script src="player.js?v=moviez-3"></script>
-  <script src="app.js?v=moviez-3"></script>
+  <script src="app.js?v=moviez-4"></script>
 </body>
 </html>

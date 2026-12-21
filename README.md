@@ -40,3 +40,8 @@ Pour vérifier le module sans dépendance supplémentaire
 ```bash
 node --test tests/player.test.cjs
 ```
+
+
+## Défilement du catalogue
+
+Les onglets Films, Séries, Explorer et les collections chargent les pages suivantes de TMDB à l’approche du bas de la liste. Les rangées de l’accueil chargent également la suite à droite, sauf les classements limités au top 10. Un bouton permet de charger la suite au clavier ou de réessayer après une erreur. Le changement de filtre repart de la première page.
