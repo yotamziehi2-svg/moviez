@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
   
   <!-- Stylesheets -->
-  <link rel="stylesheet" href="style.css?v=moviez-1">
+  <link rel="stylesheet" href="style.css?v=moviez-2">
 </head>
 <body class="zetflix-app">
 
@@ -541,7 +541,7 @@
                 <div class="settings-card-item">
                   <label class="setting-form-label">Serveur principal :</label>
                   <select class="custom-select" id="preferredServerSelect">
-                    <option value="vidzy">Vidzy (VF & VOSTFR natifs - Recommandé)</option>
+                    <option value="vidzy">Vidzy</option>
                     <option value="vidsrc">VidSrc (Serveur Ultra Rapide)</option>
                     <option value="embedsu">EmbedSu (HD Multi-langues)</option>
                     <option value="superembed">SuperEmbed (Fallback)</option>
@@ -766,8 +766,8 @@
         <div class="player-dropdown-wrap">
           <label class="player-control-lbl">Serveur :</label>
           <select class="custom-select select-sm" id="playerServerSelect">
-            <option value="vidzy" selected>Vidzy (VF/VOSTFR)</option>
-            <option value="vidsrc">VidSrc (Alternative HD)</option>
+            <option value="vidzy">Vidzy</option>
+            <option value="vidsrc" selected>VidSrc</option>
             <option value="embedsu">EmbedSu (Multi-flux)</option>
             <option value="superembed">SuperEmbed</option>
           </select>
@@ -799,7 +799,7 @@
     <div class="player-video-viewport">
       <div class="player-loading-splash" id="playerLoaderSpinner">
         <div class="purple-spinner"></div>
-        <span>Connexion sécurisée au flux vidéo ZETFLIX...</span>
+        <span>Chargement du lecteur…</span>
       </div>
       <iframe 
         id="streamingIframe" title="Lecteur vidéo intégré"
@@ -811,13 +811,17 @@
     </div>
 
     <div class="player-bottombar">
-      <p class="player-help">Utilisez les commandes du lecteur vidéo intégré pour la lecture, le son et la progression.</p>
+      <p class="player-help">Si la vidéo ne démarre pas, essayez un autre serveur ou relancez le lecteur.</p>
+      <button class="control-btn" id="playerRetryBtn" type="button">Relancer</button>
+      <button class="control-btn" id="playerTrailerBtn" type="button">Bande-annonce</button>
+      <a class="control-btn" id="playerWatchLink" target="_blank" rel="noopener noreferrer" hidden>Où regarder ↗</a>
+      <span class="player-help" id="playerMessage" role="status" aria-live="polite"></span>
       <button class="control-btn" id="markWatchedCheckBtn" title="Marquer comme vu">✓ Marquer comme vu</button>
     </div>
   </div>
 
   <!-- Scripts -->
   <script src="config.js?v=dark-cinema-premium-2"></script>
-  <script src="app.js?v=moviez-1"></script>
+  <script src="app.js?v=moviez-2"></script>
 </body>
 </html>

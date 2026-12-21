@@ -62,7 +62,7 @@
   let wishlist = storageGet(STORAGE_KEYS.wishlist, []);
   let historyList = storageGet(STORAGE_KEYS.history, []);
   let settings = storageGet(STORAGE_KEYS.settings, {
-    preferredServer: 'vidzy',
+    preferredServer: 'vidsrc',
     playbackQuality: 'auto',
     smoothAnim: true,
   });
@@ -106,8 +106,13 @@
   let activeMedia = null;
   let currentSeason = 1;
   let currentEpisode = 1;
-  let currentServer = settings.preferredServer || 'vidzy';
+  // L’ancienne valeur par défaut ne répond plus pour les films testés.
+  let currentServer = !settings.preferredServer || settings.preferredServer === 'vidzy'
+    ? 'vidsrc' : settings.preferredServer;
   let currentLang = '';
+  let playerLoadingTimer = null;
+  let playerRequestId = 0;
+  let trailerMode = false;
 
 
   // État recherche avancée
@@ -1032,6 +1037,12 @@
   // =========================================================================
   async function openPlayer(item, season = 1, episode = 1) {
     activeMedia = item;
+    ++playerRequestId;
+    trailerMode = false;
+    document.getElementById('playerMessage').textContent = '';
+    document.getElementById('playerWatchLink').hidden = true;
+    document.getElementById('playerTrailerBtn').textContent = 'Bande-annonce';
+    loadWatchOptions(item, playerRequestId);
     document.getElementById('playerServerSelect').value = currentServer;
     const isMov = isMovie(item);
     currentSeason = parseInt(season, 10) || 1;
@@ -1062,6 +1073,8 @@
 
   function closePlayer() {
     document.getElementById('videoPlayerModal').classList.remove('active');
+    clearTimeout(playerLoadingTimer);
+    ++playerRequestId;
     document.getElementById('streamingIframe').src = '';
     document.body.style.overflow = '';
     activeMedia = null;
@@ -1153,11 +1166,69 @@
     if (epBadge) epBadge.textContent = `S${currentSeason} : E${currentEpisode}`;
   }
 
+  async function loadWatchOptions(item, requestId) {
+    try {
+      const data = await fetchTMDB(`/${isMovie(item) ? 'movie' : 'tv'}/${item.id}/watch/providers`);
+      const link = data.results?.FR?.link;
+      if (requestId !== playerRequestId || !link) return;
+      const anchor = document.getElementById('playerWatchLink');
+      anchor.href = link;
+      anchor.hidden = false;
+    } catch (error) {
+      // Les offres dépendent de la région et peuvent être absentes.
+    }
+  }
+
+  async function showOfficialTrailer() {
+    if (!activeMedia) return;
+    if (trailerMode) {
+      updatePlayerEmbed();
+      return;
+    }
+    const item = activeMedia;
+    const requestId = playerRequestId;
+    const message = document.getElementById('playerMessage');
+    message.textContent = 'Recherche de la bande-annonce…';
+    try {
+      const base = `/${isMovie(item) ? 'movie' : 'tv'}/${item.id}/videos`;
+      let data = await fetchTMDB(base);
+      const pickTrailer = list => list.find(v => v.site === 'YouTube' && v.type === 'Trailer' && v.official)
+        || list.find(v => v.site === 'YouTube' && v.type === 'Trailer');
+      let trailer = pickTrailer(data.results || []);
+      if (!trailer) {
+        data = await fetchTMDB(base, { language: 'en-US' });
+        trailer = pickTrailer(data.results || []);
+      }
+      if (requestId !== playerRequestId || !activeMedia) return;
+      if (!trailer) {
+        message.textContent = 'Aucune bande-annonce disponible.';
+        return;
+      }
+      trailerMode = true;
+      clearTimeout(playerLoadingTimer);
+      document.getElementById('playerLoaderSpinner').style.display = 'none';
+      document.getElementById('streamingIframe').src = 'https://www.youtube.com/embed/' + encodeURIComponent(trailer.key);
+      document.getElementById('playerTrailerBtn').textContent = 'Retour au lecteur';
+      message.textContent = 'Bande-annonce YouTube';
+    } catch (error) {
+      if (requestId === playerRequestId) message.textContent = 'Bande-annonce momentanément indisponible.';
+    }
+  }
+
   function updatePlayerEmbed() {
     if (!activeMedia) return;
+    trailerMode = false;
+    document.getElementById('playerTrailerBtn').textContent = 'Bande-annonce';
+    document.getElementById('playerMessage').textContent = '';
     const loader = document.getElementById('playerLoaderSpinner');
     const iframe = document.getElementById('streamingIframe');
     loader.style.display = 'flex';
+    clearTimeout(playerLoadingTimer);
+    // Une page intégrée peut rester en chargement alors que son contenu est déjà visible.
+    playerLoadingTimer = setTimeout(() => { loader.style.display = 'none'; }, 3500);
+    const audioSelect = document.getElementById('playerLangSelect');
+    audioSelect.disabled = currentServer !== 'vidzy';
+    audioSelect.title = audioSelect.disabled ? 'Langue à choisir dans le lecteur intégré' : 'Langue';
 
     const isMov = isMovie(activeMedia);
     const id = activeMedia.id;
@@ -1191,6 +1262,7 @@
     }
 
     iframe.onload = () => {
+      clearTimeout(playerLoadingTimer);
       loader.style.display = 'none';
     };
     iframe.src = embedUrl;
@@ -1211,7 +1283,7 @@
 
   function updateSettingsUI() {
     document.getElementById('tmdbApiKeyInput').value = apiKey;
-    document.getElementById('preferredServerSelect').value = settings.preferredServer || 'vidzy';
+    document.getElementById('preferredServerSelect').value = currentServer;
     document.getElementById('playbackQualitySelect').value = settings.playbackQuality || 'auto';
     document.getElementById('smoothAnimToggle').checked = settings.smoothAnim !== false;
 
@@ -1554,6 +1626,8 @@
       }
     });
 
+    document.getElementById('playerRetryBtn').addEventListener('click', updatePlayerEmbed);
+    document.getElementById('playerTrailerBtn').addEventListener('click', showOfficialTrailer);
     document.getElementById('playerServerSelect').addEventListener('change', (e) => {
       currentServer = e.target.value;
       updatePlayerEmbed();
